@@ -210,8 +210,8 @@
 <div class="container">
   <div class="header">
     <div>
-      <strong>📡 全平台緊急呼叫系統 (QoS 2)</strong>
-      <div style="font-size: 12px; color: #7f8c8d;">Topic: <code>home/emergency/sos_demo_888</code></div>
+      <strong>📡 全平台緊急呼叫系統 (QoS 2 + ntfy)</strong>
+      <div style="font-size: 12px; color: #7f8c8d;">ntfy 推播頻道: <code>home_sos_alert_9527</code></div>
     </div>
     <div id="connStatus" class="status-badge disconnected">連線中...</div>
   </div>
@@ -231,7 +231,7 @@
       </select>
 
       <button class="sos-btn" onclick="triggerSOS()">SOS<br><span style="font-size: 14px; font-weight: normal;">緊急呼叫</span></button>
-      <p style="font-size: 12px; color: #888; margin-top: 14px;">採 <strong>QoS 2 + Retain</strong> 最高可靠度傳送</p>
+      <p style="font-size: 12px; color: #888; margin-top: 14px;">按下時將同時觸發<strong>網頁警報</strong>與<strong>手機 App 推播</strong></p>
     </div>
 
     <!-- 接收端 -->
@@ -250,7 +250,7 @@
       </div>
 
       <div class="device-tip">
-        💡 <strong>操作提示：</strong>點擊藍色按鈕聽到確認音後，音訊通道將保持常駐待命（勿完全關閉瀏覽器）。
+        💡 <strong>雙重保障：</strong>開啟網頁可聽持續警報聲；關閉網頁時，已訂閱 <strong>home_sos_alert_9527</strong> 的 ntfy App 仍會強制跳出通知。
       </div>
 
       <div id="logBox" class="log-box">系統初始化中...<br></div>
@@ -258,13 +258,13 @@
   </div>
 </div>
 
-<!-- 內嵌標準 HTML5 Audio 標籤（加上 playsinline 確保 iOS 允許背景音軌常駐） -->
 <audio id="sirenPlayer" loop playsinline webkit-playsinline></audio>
 
 <script>
-  // 1. MQTT 連線設定
+  // 1. 頻道與連線設定（ntfyTopic 必須與手機 ntfy App 訂閱的名稱一字不差）
   const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
   const sosTopic = 'home/emergency/sos_demo_888'; 
+  const ntfyTopic = 'home_sos_alert_9527'; // <--- 就是這串名稱！
   const clientId = 'web_sos_' + Math.random().toString(16).substr(2, 8);
 
   const client = mqtt.connect(brokerUrl, {
@@ -274,7 +274,7 @@
     reconnectPeriod: 2000
   });
 
-  // 2. 雙軌音訊常駐引擎（解決 iOS Safari 回收非同步播放權限問題）
+  // 2. 雙軌音訊常駐引擎
   const sirenPlayer = document.getElementById('sirenPlayer');
   let sirenUrl = '';
   let silentUrl = '';
@@ -284,7 +284,6 @@
   let beepTimer = null;
   let wakeLock = null;
 
-  // 生成 WAV 音檔（isSilent = true 時生成完全無聲的保活音軌）
   function createWavBlobUrl(isSilent) {
     const sampleRate = 22050;
     const duration = 0.8;
@@ -338,7 +337,6 @@
   }
 
   function enableAudio() {
-    // 軌道 A：初始化 Web Audio API
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!audioCtx) {
       audioCtx = new AudioContextClass();
@@ -347,7 +345,6 @@
       audioCtx.resume();
     }
 
-    // 軌道 B：啟動標準 HTML5 Audio 並先播放 0.25 秒警報音作為確認，隨後轉為「無聲保活循環」絕不 pause()
     sirenPlayer.src = sirenUrl;
     sirenPlayer.volume = 1.0;
     
@@ -356,10 +353,9 @@
       const btn = document.getElementById('audioBtn');
       btn.textContent = '🔊 警報音效已常駐就緒';
       btn.classList.add('ready');
-      addLog('音訊常駐通道已鎖定開啟（測試音播放中）');
+      addLog('音訊常駐通道已鎖定開啟');
       requestWakeLock();
 
-      // 若目前沒有警報，0.3 秒後切換為「無聲保活音軌」繼續播放，防止 iOS 回收權限
       setTimeout(() => {
         if (!isAlarmRinging) {
           sirenPlayer.src = silentUrl;
@@ -390,15 +386,11 @@
 
   function startAlarmSound() {
     isAlarmRinging = true;
-    
-    // 1. 直接將常駐中的播放器切換為警報音檔並呼叫 play()
     if (isAudioEnabled) {
       sirenPlayer.src = sirenUrl;
       sirenPlayer.volume = 1.0;
       sirenPlayer.play().catch(e => addLog('主音軌提示: ' + e.message));
     }
-
-    // 2. 同步啟動備援蜂鳴器（確保雙保險）
     if (!beepTimer && isAudioEnabled) {
       let high = true;
       beepTimer = setInterval(() => {
@@ -406,8 +398,6 @@
         high = !high;
       }, 400);
     }
-
-    // 3. Android 震動
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try { navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
     }
@@ -415,18 +405,14 @@
 
   function stopAlarmSound() {
     isAlarmRinging = false;
-
-    // 解除警報時不呼叫 pause()，而是切回無聲保活音軌，維持下一次警報的即時發聲權限
     if (isAudioEnabled) {
       sirenPlayer.src = silentUrl;
       sirenPlayer.play().catch(() => {});
     }
-
     if (beepTimer) {
       clearInterval(beepTimer);
       beepTimer = null;
     }
-
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try { navigator.vibrate(0); } catch (e) {}
     }
@@ -450,7 +436,7 @@
 
     client.subscribe(sosTopic, { qos: 2 }, (err) => {
       if (!err) {
-        addLog(`已訂閱主題 [${sosTopic}] (QoS 2)`);
+        addLog(`已訂閱 MQTT 主題 [${sosTopic}]`);
       }
     });
   });
@@ -472,14 +458,30 @@
     }
   });
 
-  // 4. 發送與解除指令
+  // 4. 發送 SOS（同步觸發 MQTT 網頁警報 + ntfy 手機系統推播）
   function triggerSOS() {
     const location = document.getElementById('locationSelect').value;
     const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
     const payload = JSON.stringify({ status: 'SOS', location: location, time: now, sender: clientId });
 
+    // 管道 A：發送 MQTT 給開啟網頁的看板
     client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
-      if (!err) addLog(`🚨 已發送 SOS！位置：${location}`);
+      if (!err) addLog(`🚨 已發送網頁 SOS 警報！位置：${location}`);
+    });
+
+    // 管道 B：發送 ntfy 系統通知給鎖屏中的家人手機 App
+    fetch('https://ntfy.sh/' + ntfyTopic, {
+      method: 'POST',
+      body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）',
+      headers: {
+        'Title': 'SOS 居家緊急警報',
+        'Priority': 'urgent',
+        'Tags': 'rotating_light'
+      }
+    }).then(() => {
+      addLog(`📲 已發送手機推播通知至 [${ntfyTopic}]`);
+    }).catch((err) => {
+      addLog('手機推播發送失敗: ' + err.message);
     });
   }
 
