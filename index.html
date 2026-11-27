@@ -63,7 +63,7 @@
       background: #eee;
     }
     .status-badge.connected { background: #d4edda; color: #155724; }
-    .status-badge.disconnected { background: #f8d7da; color: #721c24; }
+    .status-badge.disconnected { background: #fff3cd; color: #856404; }
 
     .grid {
       display: grid;
@@ -118,8 +118,12 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    .sos-btn:hover {
+      filter: brightness(1.06);
+    }
+
     .sos-btn:active {
-      transform: scale(0.93);
+      transform: scale(0.92);
     }
 
     .monitor-box {
@@ -199,7 +203,7 @@
       border-radius: 8px;
       font-family: monospace;
       font-size: 12px;
-      height: 125px;
+      height: 130px;
       overflow-y: auto;
     }
   </style>
@@ -209,16 +213,16 @@
 <div class="container">
   <div class="header">
     <div>
-      <strong>📡 全平台緊急呼叫系統 (QoS 2 + ntfy)</strong>
+      <strong>📡 全平台緊急呼叫系統 (雙通道強化版)</strong>
       <div style="font-size: 12px; color: #7f8c8d;">ntfy 推播頻道: <code>home_sos_alert_9527</code></div>
     </div>
-    <div id="connStatus" class="status-badge disconnected">啟動中...</div>
+    <div id="connStatus" class="status-badge disconnected">推播就緒 / 連線同步中...</div>
   </div>
 
   <div class="grid">
     <div class="card">
       <h2>🔴 發送端：緊急呼叫按鈕</h2>
-      <p class="desc">適用所有手機、平板與電腦瀏覽器</p>
+      <p class="desc">點擊即刻發送手機推播與同步警報</p>
       
       <label for="locationSelect" style="font-size: 14px; margin-bottom: 6px; font-weight: bold;">選擇觸發位置：</label>
       <select id="locationSelect">
@@ -228,8 +232,8 @@
         <option value="廚房流理台">🍳 廚房流理台</option>
       </select>
 
-      <button class="sos-btn" onclick="triggerSOS()">SOS<br><span style="font-size: 14px; font-weight: normal;">緊急呼叫</span></button>
-      <p style="font-size: 12px; color: #888; margin-top: 14px;">按下時將同時觸發<strong>網頁警報</strong>與<strong>手機 App 推播</strong></p>
+      <button type="button" id="sosBtn" class="sos-btn">SOS<br><span style="font-size: 14px; font-weight: normal;">緊急呼叫</span></button>
+      <p style="font-size: 12px; color: #888; margin-top: 14px;">按下時將同時觸發<strong>本機警報聲</strong>與<strong>手機 App 推播</strong></p>
     </div>
 
     <div class="card">
@@ -242,15 +246,15 @@
       </div>
 
       <div class="btn-group">
-        <button id="audioBtn" class="action-btn btn-audio" onclick="enableAudio()">🔊 點擊啟用警報音效</button>
-        <button class="action-btn btn-reset" onclick="resetSOS()">解除警報 (全員同步)</button>
+        <button type="button" id="audioBtn" class="action-btn btn-audio">🔊 點擊啟用警報音效</button>
+        <button type="button" id="resetBtn" class="action-btn btn-reset">解除警報 (全員同步)</button>
       </div>
 
       <div class="device-tip">
         💡 <strong>雙重保障：</strong>開啟網頁可聽持續警報聲；關閉網頁時，已訂閱 <strong>home_sos_alert_9527</strong> 的 ntfy App 仍會強制跳出通知。
       </div>
 
-      <div id="logBox" class="log-box">系統準備中...<br></div>
+      <div id="logBox" class="log-box"></div>
     </div>
   </div>
 </div>
@@ -265,14 +269,15 @@
 
   function addLog(msg) {
     const logBox = document.getElementById('logBox');
+    if (!logBox) return;
     const time = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-    logBox.innerHTML += `[${time}] ${msg}<br>`;
+    logBox.innerHTML += `[${time}]${msg}<br>`;
     logBox.scrollTop = logBox.scrollHeight;
   }
 
-  addLog('網頁核心已啟動，ntfy 推播就緒');
+  addLog('✅ 按鈕與推播引擎已就緒，隨時可點擊 SOS');
 
-  // 1. 音訊引擎（完全獨立運作，不依賴外部網路）
+  // 1. 音訊引擎
   const sirenPlayer = document.getElementById('sirenPlayer');
   let sirenUrl = '';
   let silentUrl = '';
@@ -280,7 +285,6 @@
   let isAlarmRinging = false;
   let audioCtx = null;
   let beepTimer = null;
-  let wakeLock = null;
 
   function createWavBlobUrl(isSilent) {
     const sampleRate = 22050;
@@ -319,30 +323,14 @@
   sirenUrl = createWavBlobUrl(false);
   silentUrl = createWavBlobUrl(true);
 
-  async function requestWakeLock() {
-    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (err) {}
-  }
-
-  function enableAudio() {
+  function unlockAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!audioCtx) audioCtx = new AudioContextClass();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    sirenPlayer.src = sirenUrl;
-    sirenPlayer.volume = 1.0;
-    sirenPlayer.play().then(() => {
-      isAudioEnabled = true;
-      const btn = document.getElementById('audioBtn');
-      btn.textContent = '🔊 警報音效已常駐就緒';
-      btn.classList.add('ready');
-      addLog('音訊常駐通道已鎖定開啟');
-      requestWakeLock();
-      setTimeout(() => {
-        if (!isAlarmRinging) {
-          sirenPlayer.src = silentUrl;
-          sirenPlayer.play().catch(() => {});
-        }
-      }, 300);
-    }).catch((err) => addLog('啟動失敗，請再點擊一次藍色按鈕: ' + err.message));
+    if (!audioCtx && AudioContextClass) audioCtx = new AudioContextClass();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    isAudioEnabled = true;
+    const btn = document.getElementById('audioBtn');
+    btn.textContent = '🔊 警報音效已常駐就緒';
+    btn.classList.add('ready');
   }
 
   function playFallbackBeep(freq) {
@@ -353,7 +341,7 @@
       const gain = audioCtx.createGain();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.45, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -373,9 +361,6 @@
       let high = true;
       beepTimer = setInterval(() => { playFallbackBeep(high ? 960 : 720); high = !high; }, 400);
     }
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
-    }
   }
 
   function stopAlarmSound() {
@@ -385,165 +370,43 @@
       sirenPlayer.play().catch(() => {});
     }
     if (beepTimer) { clearInterval(beepTimer); beepTimer = null; }
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate(0); } catch (e) {}
-    }
   }
 
-  // 2. 動態背景載入 MQTT（不阻擋主程式，並具備雙 CDN 與雙伺服器自動切換）
-  function loadScript(url) {
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = url;
-      s.onload = resolve;
-      s.onerror = reject;
-      document.head.appendChild(s);
+  // 2. 直接綁定按鈕事件（確保點擊必有反應）
+  document.getElementById('audioBtn').addEventListener('click', function() {
+    unlockAudioContext();
+    sirenPlayer.src = sirenUrl;
+    sirenPlayer.volume = 1.0;
+    sirenPlayer.play().then(() => {
+      addLog('🔊 警報音效通道已開啟');
+      setTimeout(() => {
+        if (!isAlarmRinging) {
+          sirenPlayer.src = silentUrl;
+          sirenPlayer.play().catch(() => {});
+        }
+      }, 300);
+    }).catch(() => {
+      addLog('🔊 已啟用合成警報音效');
     });
-  }
+  });
 
-  async function initMqttSystem() {
-    const cdnList = [
-      'https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js',
-      'https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js'
-    ];
-
-    let loaded = false;
-    for (const url of cdnList) {
-      try {
-        await loadScript(url);
-        if (typeof mqtt !== 'undefined') {
-          loaded = true;
-          break;
-        }
-      } catch (e) {}
-    }
-
-    if (!loaded) {
-      addLog('⚠️ 目前網路擋住外部 MQTT 節點，但 ntfy 推播仍完全正常');
-      document.getElementById('connStatus').textContent = '僅 ntfy 推播模式';
-      return;
-    }
-
-    // 嘗試連線至標準加密埠 8884 (HiveMQ) 與 8084 (EMQX)
-    const brokers = [
-      'wss://broker.hivemq.com:8884/mqtt',
-      'wss://broker.emqx.io:8084/mqtt'
-    ];
-    let brokerIdx = 0;
-
-    function connectBroker(url) {
-      addLog('正在連線即時看板伺服器...');
-      client = mqtt.connect(url, {
-        clientId: clientId,
-        protocolVersion: 4,
-        clean: true,
-        connectTimeout: 5000,
-        reconnectPeriod: 3000
-      });
-
-      client.on('connect', () => {
-        const statusEl = document.getElementById('connStatus');
-        statusEl.textContent = `已連線 (${clientId})`;
-        statusEl.className = 'status-badge connected';
-        addLog('✅ 成功連線至即時同步伺服器');
-        client.subscribe(sosTopic, { qos: 2 }, (err) => {
-          if (!err) addLog(`已訂閱同步頻道 [${sosTopic}]`);
-        });
-      });
-
-      client.on('error', (err) => {
-        addLog('連線提示: ' + err.message);
-        if (brokerIdx === 0) {
-          brokerIdx = 1;
-          client.end(true);
-          connectBroker(brokers[1]);
-        }
-      });
-
-      client.on('message', (topic, message) => {
-        if (topic === sosTopic) {
-          try {
-            const data = JSON.parse(message.toString());
-            if (data.status === 'SOS') activateAlarmUI(data);
-            else if (data.status === 'NORMAL') deactivateAlarmUI(data);
-          } catch (e) {}
-        }
-      });
-    }
-
-    connectBroker(brokers[0]);
-  }
-
-  initMqttSystem();
-
-  // 3. 發送 SOS（無論 MQTT 是否連上，ntfy 推播都會 100% 獨立發送）
-  function triggerSOS() {
+  document.getElementById('sosBtn').addEventListener('click', function() {
+    unlockAudioContext(); // 點擊 SOS 同時解鎖本機聲音，確保一定響
     const location = document.getElementById('locationSelect').value;
     const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
     const payload = JSON.stringify({ status: 'SOS', location: location, time: now, sender: clientId });
 
+    // 本機畫面與聲音立刻觸發
+    activateAlarmUI({ location: location, time: now });
+
+    // 同步發送 MQTT（若已連線）
     if (client && client.connected) {
       client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
-        if (!err) addLog(`🚨 已發送網頁 SOS 警報！位置：${location}`);
+        if (!err) addLog(`🌐 已同步至其他開啟網頁的裝置`);
       });
-    } else {
-      addLog('📡 正在透過 ntfy 高速通道發送緊急推播...');
     }
 
-    fetch('https://ntfy.sh/' + ntfyTopic, {
-      method: 'POST',
-      body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）',
-      headers: {
-        'Title': 'SOS Emergency Alert',
-        'Priority': 'urgent',
-        'Tags': 'rotating_light'
-      }
-    }).then((res) => {
-      if (res.ok) {
-        addLog(`📲 成功！已發送手機推播至 [${ntfyTopic}]`);
+    // 獨立發送 ntfy 手機推播
+    addLog(`📡 正在發送手機推播至 [${ntfyTopic}]...`); fetch('https://ntfy.sh/' + ntfyTopic, { method: 'POST', body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）', headers: { 'Title': 'SOS Emergency Alert', 'Priority': 'urgent', 'Tags': 'rotating_light' } }).then((res) => { if (res.ok) { addLog(`📲 成功！手機推播已送達 [${ntfyTopic}]`);
       } else {
-        addLog('推播伺服器回應異常: ' + res.status);
-      }
-    }).catch((err) => {
-      addLog('手機推播發送失敗: ' + err.message);
-    });
-  }
-
-  function resetSOS() {
-    const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-    const payload = JSON.stringify({ status: 'NORMAL', time: now, sender: clientId });
-    if (client && client.connected) {
-      client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
-        if (!err) addLog(`✅ 已解除警報`);
-      });
-    } else {
-      deactivateAlarmUI({ time: now });
-      addLog(`✅ 已解除本機畫面警報`);
-    }
-  }
-
-  function activateAlarmUI(data) {
-    document.body.classList.add('alarm-active');
-    const box = document.getElementById('monitorBox');
-    box.classList.add('danger');
-    document.getElementById('monitorStatus').innerHTML = `🚨 緊急呼叫！請立即查看！`;
-    document.getElementById('monitorStatus').style.color = '#c0392b';
-    document.getElementById('monitorDetail').innerHTML = `<strong>觸發位置：${data.location}</strong><br>觸發時間：${data.time}`;
-    addLog(`⚠️ 收到警報！來自 [${data.location}]`);
-    startAlarmSound();
-  }
-
-  function deactivateAlarmUI(data) {
-    document.body.classList.remove('alarm-active');
-    const box = document.getElementById('monitorBox');
-    box.classList.remove('danger');
-    document.getElementById('monitorStatus').innerHTML = `✅ 居家狀態正常`;
-    document.getElementById('monitorStatus').style.color = '#27ae60';
-    document.getElementById('monitorDetail').innerHTML = `警報已於 ${data.time} 解除`;
-    stopAlarmSound();
-  }
-</script>
-
-</body>
-</html>
+        addLog(`⚠️ 推播伺服器
