@@ -277,7 +277,6 @@
 
   writeLog('✅ 核心系統啟動完成，按鈕與推播通道已就緒');
 
-  // 純原生 Web Audio API 警笛聲（不依賴外部音檔，電腦手機 100% 必響）
   function startSiren() {
     try {
       var AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -289,3 +288,95 @@
       }
       isAudioReady = true;
       var btn = document.getElementById('audioBtn');
+      if (btn) {
+        btn.textContent = '🔊 警報音效已常駐就緒';
+        btn.classList.add('ready');
+      }
+
+      if (beepTimer) return;
+      var high = true;
+      beepTimer = setInterval(function() {
+        if (!audioCtx) return;
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(high ? 960 : 720, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+        high = !high;
+      }, 400);
+    } catch (e) {
+      writeLog('音效提示: ' + e.message);
+    }
+  }
+
+  function stopSiren() {
+    if (beepTimer) {
+      clearInterval(beepTimer);
+      beepTimer = null;
+    }
+  }
+
+  function handleAudioClick() {
+    try {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx && AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (audioCtx) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.2);
+      }
+      isAudioReady = true;
+      var btn = document.getElementById('audioBtn');
+      btn.textContent = '🔊 警報音效已常駐就緒';
+      btn.classList.add('ready');
+      writeLog('🔊 警報音效測試成功，已常駐就緒');
+    } catch (e) {
+      writeLog('音效啟動異常: ' + e.message);
+    }
+  }
+
+  function handleSOSClick() {
+    var locSelect = document.getElementById('locationSelect');
+    var location = locSelect ? locSelect.value : '主臥室床頭';
+    var now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+
+    showAlarmUI(location, now);
+    writeLog('🚨 已觸發 SOS！位置：' + location);
+
+    if (mqttClient && mqttClient.connected) {
+      var payload = JSON.stringify({ status: 'SOS', location: location, time: now, sender: clientId });
+      mqttClient.publish(sosTopic, payload, { qos: 2, retain: true });
+    }
+
+    writeLog('📡 正在發送手機推播至 [' + ntfyTopic + ']...');
+    fetch('https://ntfy.sh/' + ntfyTopic, {
+      method: 'POST',
+      body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）',
+      headers: {
+        'Title': 'SOS Emergency Alert',
+        'Priority': 'urgent',
+        'Tags': 'rotating_light'
+      }
+    }).then(function(res) {
+      writeLog('📲 成功！手機推播已送出（狀態：' + res.status + '）');
+    }).catch(function(err) {
+      fetch('https://ntfy.sh/' + ntfyTopic, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: '🚨
