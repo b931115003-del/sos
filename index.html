@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>全平台智慧居家緊急呼叫 (SOS)</title>
-  <!-- 改用 Cloudflare 全球高速節點，避免 unpkg 偶發連線卡住白畫面 -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.5/mqtt.min.js"></script>
   <style>
     :root {
       --bg-color: #f4f6f9;
@@ -201,7 +199,7 @@
       border-radius: 8px;
       font-family: monospace;
       font-size: 12px;
-      height: 115px;
+      height: 125px;
       overflow-y: auto;
     }
   </style>
@@ -214,7 +212,7 @@
       <strong>📡 全平台緊急呼叫系統 (QoS 2 + ntfy)</strong>
       <div style="font-size: 12px; color: #7f8c8d;">ntfy 推播頻道: <code>home_sos_alert_9527</code></div>
     </div>
-    <div id="connStatus" class="status-badge disconnected">連線中...</div>
+    <div id="connStatus" class="status-badge disconnected">啟動中...</div>
   </div>
 
   <div class="grid">
@@ -252,7 +250,7 @@
         💡 <strong>雙重保障：</strong>開啟網頁可聽持續警報聲；關閉網頁時，已訂閱 <strong>home_sos_alert_9527</strong> 的 ntfy App 仍會強制跳出通知。
       </div>
 
-      <div id="logBox" class="log-box">系統初始化中...<br></div>
+      <div id="logBox" class="log-box">系統準備中...<br></div>
     </div>
   </div>
 </div>
@@ -260,23 +258,21 @@
 <audio id="sirenPlayer" loop playsinline webkit-playsinline></audio>
 
 <script>
-  const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
   const sosTopic = 'home/emergency/sos_demo_888'; 
   const ntfyTopic = 'home_sos_alert_9527';
   const clientId = 'web_sos_' + Math.random().toString(16).substr(2, 8);
-
   let client = null;
-  if (typeof mqtt !== 'undefined') {
-    client = mqtt.connect(brokerUrl, {
-      clientId: clientId,
-      clean: true,
-      connectTimeout: 4000,
-      reconnectPeriod: 2000
-    });
-  } else {
-    document.getElementById('logBox').innerHTML += '⚠️ MQTT 元件載入異常，但 ntfy 推播仍可正常運作<br>';
+
+  function addLog(msg) {
+    const logBox = document.getElementById('logBox');
+    const time = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    logBox.innerHTML += `[${time}] ${msg}<br>`;
+    logBox.scrollTop = logBox.scrollHeight;
   }
 
+  addLog('網頁核心已啟動，ntfy 推播就緒');
+
+  // 1. 音訊引擎（完全獨立運作，不依賴外部網路）
   const sirenPlayer = document.getElementById('sirenPlayer');
   let sirenUrl = '';
   let silentUrl = '';
@@ -292,13 +288,9 @@
     const numSamples = Math.floor(sampleRate * duration);
     const buffer = new ArrayBuffer(44 + numSamples * 2);
     const view = new DataView(buffer);
-
     const writeString = (offset, string) => {
-      for (let i = 0; i < string.length; i++) {
-        view.setUint8(offset + i, string.charCodeAt(i));
-      }
+      for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i));
     };
-
     writeString(0, 'RIFF');
     view.setUint32(4, 36 + numSamples * 2, true);
     writeString(8, 'WAVE');
@@ -312,7 +304,6 @@
     view.setUint16(34, 16, true);
     writeString(36, 'data');
     view.setUint32(40, numSamples * 2, true);
-
     for (let i = 0; i < numSamples; i++) {
       let sample = 0;
       if (!isSilent) {
@@ -322,20 +313,237 @@
       }
       view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
     }
-
-    const blob = new Blob([buffer], { type: 'audio/wav' });
-    return URL.createObjectURL(blob);
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
   }
 
   sirenUrl = createWavBlobUrl(false);
   silentUrl = createWavBlobUrl(true);
 
   async function requestWakeLock() {
-    try {
-      if ('wakeLock' in navigator) {
-        wakeLock = await navigator.wakeLock.request('screen');
-      }
-    } catch (err) {}
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (err) {}
   }
 
-  function
+  function enableAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    sirenPlayer.src = sirenUrl;
+    sirenPlayer.volume = 1.0;
+    sirenPlayer.play().then(() => {
+      isAudioEnabled = true;
+      const btn = document.getElementById('audioBtn');
+      btn.textContent = '🔊 警報音效已常駐就緒';
+      btn.classList.add('ready');
+      addLog('音訊常駐通道已鎖定開啟');
+      requestWakeLock();
+      setTimeout(() => {
+        if (!isAlarmRinging) {
+          sirenPlayer.src = silentUrl;
+          sirenPlayer.play().catch(() => {});
+        }
+      }, 300);
+    }).catch((err) => addLog('啟動失敗，請再點擊一次藍色按鈕: ' + err.message));
+  }
+
+  function playFallbackBeep(freq) {
+    if (!audioCtx) return;
+    try {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+    } catch (e) {}
+  }
+
+  function startAlarmSound() {
+    isAlarmRinging = true;
+    if (isAudioEnabled) {
+      sirenPlayer.src = sirenUrl;
+      sirenPlayer.volume = 1.0;
+      sirenPlayer.play().catch(() => {});
+    }
+    if (!beepTimer && isAudioEnabled) {
+      let high = true;
+      beepTimer = setInterval(() => { playFallbackBeep(high ? 960 : 720); high = !high; }, 400);
+    }
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try { navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+    }
+  }
+
+  function stopAlarmSound() {
+    isAlarmRinging = false;
+    if (isAudioEnabled) {
+      sirenPlayer.src = silentUrl;
+      sirenPlayer.play().catch(() => {});
+    }
+    if (beepTimer) { clearInterval(beepTimer); beepTimer = null; }
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try { navigator.vibrate(0); } catch (e) {}
+    }
+  }
+
+  // 2. 動態背景載入 MQTT（不阻擋主程式，並具備雙 CDN 與雙伺服器自動切換）
+  function loadScript(url) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function initMqttSystem() {
+    const cdnList = [
+      'https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js',
+      'https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js'
+    ];
+
+    let loaded = false;
+    for (const url of cdnList) {
+      try {
+        await loadScript(url);
+        if (typeof mqtt !== 'undefined') {
+          loaded = true;
+          break;
+        }
+      } catch (e) {}
+    }
+
+    if (!loaded) {
+      addLog('⚠️ 目前網路擋住外部 MQTT 節點，但 ntfy 推播仍完全正常');
+      document.getElementById('connStatus').textContent = '僅 ntfy 推播模式';
+      return;
+    }
+
+    // 嘗試連線至標準加密埠 8884 (HiveMQ) 與 8084 (EMQX)
+    const brokers = [
+      'wss://broker.hivemq.com:8884/mqtt',
+      'wss://broker.emqx.io:8084/mqtt'
+    ];
+    let brokerIdx = 0;
+
+    function connectBroker(url) {
+      addLog('正在連線即時看板伺服器...');
+      client = mqtt.connect(url, {
+        clientId: clientId,
+        protocolVersion: 4,
+        clean: true,
+        connectTimeout: 5000,
+        reconnectPeriod: 3000
+      });
+
+      client.on('connect', () => {
+        const statusEl = document.getElementById('connStatus');
+        statusEl.textContent = `已連線 (${clientId})`;
+        statusEl.className = 'status-badge connected';
+        addLog('✅ 成功連線至即時同步伺服器');
+        client.subscribe(sosTopic, { qos: 2 }, (err) => {
+          if (!err) addLog(`已訂閱同步頻道 [${sosTopic}]`);
+        });
+      });
+
+      client.on('error', (err) => {
+        addLog('連線提示: ' + err.message);
+        if (brokerIdx === 0) {
+          brokerIdx = 1;
+          client.end(true);
+          connectBroker(brokers[1]);
+        }
+      });
+
+      client.on('message', (topic, message) => {
+        if (topic === sosTopic) {
+          try {
+            const data = JSON.parse(message.toString());
+            if (data.status === 'SOS') activateAlarmUI(data);
+            else if (data.status === 'NORMAL') deactivateAlarmUI(data);
+          } catch (e) {}
+        }
+      });
+    }
+
+    connectBroker(brokers[0]);
+  }
+
+  initMqttSystem();
+
+  // 3. 發送 SOS（無論 MQTT 是否連上，ntfy 推播都會 100% 獨立發送）
+  function triggerSOS() {
+    const location = document.getElementById('locationSelect').value;
+    const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    const payload = JSON.stringify({ status: 'SOS', location: location, time: now, sender: clientId });
+
+    if (client && client.connected) {
+      client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
+        if (!err) addLog(`🚨 已發送網頁 SOS 警報！位置：${location}`);
+      });
+    } else {
+      addLog('📡 正在透過 ntfy 高速通道發送緊急推播...');
+    }
+
+    fetch('https://ntfy.sh/' + ntfyTopic, {
+      method: 'POST',
+      body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）',
+      headers: {
+        'Title': 'SOS Emergency Alert',
+        'Priority': 'urgent',
+        'Tags': 'rotating_light'
+      }
+    }).then((res) => {
+      if (res.ok) {
+        addLog(`📲 成功！已發送手機推播至 [${ntfyTopic}]`);
+      } else {
+        addLog('推播伺服器回應異常: ' + res.status);
+      }
+    }).catch((err) => {
+      addLog('手機推播發送失敗: ' + err.message);
+    });
+  }
+
+  function resetSOS() {
+    const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    const payload = JSON.stringify({ status: 'NORMAL', time: now, sender: clientId });
+    if (client && client.connected) {
+      client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
+        if (!err) addLog(`✅ 已解除警報`);
+      });
+    } else {
+      deactivateAlarmUI({ time: now });
+      addLog(`✅ 已解除本機畫面警報`);
+    }
+  }
+
+  function activateAlarmUI(data) {
+    document.body.classList.add('alarm-active');
+    const box = document.getElementById('monitorBox');
+    box.classList.add('danger');
+    document.getElementById('monitorStatus').innerHTML = `🚨 緊急呼叫！請立即查看！`;
+    document.getElementById('monitorStatus').style.color = '#c0392b';
+    document.getElementById('monitorDetail').innerHTML = `<strong>觸發位置：${data.location}</strong><br>觸發時間：${data.time}`;
+    addLog(`⚠️ 收到警報！來自 [${data.location}]`);
+    startAlarmSound();
+  }
+
+  function deactivateAlarmUI(data) {
+    document.body.classList.remove('alarm-active');
+    const box = document.getElementById('monitorBox');
+    box.classList.remove('danger');
+    document.getElementById('monitorStatus').innerHTML = `✅ 居家狀態正常`;
+    document.getElementById('monitorStatus').style.color = '#27ae60';
+    document.getElementById('monitorDetail').innerHTML = `警報已於 ${data.time} 解除`;
+    stopAlarmSound();
+  }
+</script>
+
+</body>
+</html>
