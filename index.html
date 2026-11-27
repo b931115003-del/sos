@@ -24,4 +24,31 @@
       background-color: var(--bg-color);
       color: var(--text-main);
       margin: 0;
-      padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset
+      padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)) 16px;
+      min-height: 100dvh;
+      transition: background-color 0.3s;
+    }
+
+    body.alarm-active {
+      animation: bg-flash 0.7s infinite alternate;
+    }
+
+    @keyframes bg-flash {
+      from { background-color: #ffcccc; }
+      to { background-color: #ff3b30; }
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card-bg);
+      padding: 14px 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      margin-bottom: 16
