@@ -2,381 +2,152 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>全平台智慧居家緊急呼叫 (SOS)</title>
   <style>
-    :root {
-      --bg-color: #f4f6f9;
-      --card-bg: #ffffff;
-      --text-main: #2c3e50;
-      --danger: #e74c3c;
-      --safe: #2ecc71;
-    }
-
-    * {
-      box-sizing: border-box;
-      touch-action: manipulation;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background-color: var(--bg-color);
-      color: var(--text-main);
-      margin: 0;
-      padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)) 16px;
-      min-height: 100dvh;
-      transition: background-color 0.3s;
-    }
-
-    body.alarm-active {
-      animation: bg-flash 0.7s infinite alternate;
-    }
-
-    @keyframes bg-flash {
-      from { background-color: #ffcccc; }
-      to { background-color: #ff3b30; }
-    }
-
-    .container {
-      max-width: 900px;
-      margin: 0 auto;
-    }
-
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: var(--card-bg);
-      padding: 14px 20px;
-      border-radius: 12px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-      margin-bottom: 16px;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .status-badge {
-      padding: 6px 12px;
-      border-radius: 20px;
-      font-size: 13px;
-      font-weight: bold;
-      background: #d4edda;
-      color: #155724;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    @media (max-width: 768px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--card-bg);
-      padding: 22px 18px;
-      border-radius: 16px;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.06);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-    }
-
-    h2 { margin: 0 0 8px 0; font-size: 1.25rem; }
-    p.desc { color: #666; font-size: 0.88rem; margin: 0 0 18px 0; }
-
-    select {
-      padding: 12px 14px;
-      font-size: 16px;
-      border-radius: 10px;
-      border: 1px solid #ccc;
-      background-color: #fff;
-      margin-bottom: 22px;
-      width: 100%;
-      max-width: 280px;
-    }
-
-    .sos-btn {
-      width: 170px;
-      height: 170px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #ff5e57, var(--danger));
-      border: 8px solid #fadbd8;
-      color: white;
-      font-size: 28px;
-      font-weight: 900;
-      letter-spacing: 2px;
-      cursor: pointer;
-      box-shadow: 0 10px 25px rgba(231, 76, 60, 0.45);
-      transition: transform 0.1s;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .sos-btn:hover {
-      filter: brightness(1.06);
-    }
-
-    .sos-btn:active {
-      transform: scale(0.92);
-    }
-
-    .monitor-box {
-      width: 100%;
-      padding: 22px 14px;
-      border-radius: 12px;
-      background: #e8f8f5;
-      border: 2px solid var(--safe);
-      margin-bottom: 18px;
-    }
-
-    .monitor-box.danger {
-      background: #fdedec;
-      border-color: var(--danger);
-      animation: pulse 0.9s infinite;
-    }
-
-    @keyframes pulse {
-      0% { transform: scale(1); }
-      50% { transform: scale(1.02); }
-      100% { transform: scale(1); }
-    }
-
-    .monitor-status {
-      font-size: 22px;
-      font-weight: bold;
-      margin-bottom: 8px;
-    }
-
-    .monitor-detail {
-      font-size: 15px;
-      color: #444;
-      line-height: 1.5;
-    }
-
-    .btn-group {
-      display: flex;
-      gap: 10px;
-      width: 100%;
-      flex-wrap: wrap;
-    }
-
-    button.action-btn {
-      flex: 1;
-      min-width: 140px;
-      padding: 14px 12px;
-      font-size: 15px;
-      font-weight: bold;
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .btn-audio { background: #3498db; color: white; }
-    .btn-audio.ready { background: #27ae60; }
-    .btn-reset { background: #7f8c8d; color: white; }
-    .btn-reset:active { background: #34495e; }
-
-    .device-tip {
-      font-size: 12px;
-      color: #7f8c8d;
-      margin-top: 12px;
-      background: #f8f9fa;
-      padding: 8px 12px;
-      border-radius: 8px;
-      width: 100%;
-    }
-
-    .log-box {
-      width: 100%;
-      margin-top: 16px;
-      text-align: left;
-      background: #2c3e50;
-      color: #ecf0f1;
-      padding: 12px;
-      border-radius: 8px;
-      font-family: monospace;
-      font-size: 12px;
-      height: 130px;
-      overflow-y: auto;
-    }
+    * { box-sizing: border-box; touch-action: manipulation; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f9; color: #2c3e50; margin: 0; padding: 16px; min-height: 100vh; }
+    body.alarm-active { animation: bg-flash 0.7s infinite alternate; }
+    @keyframes bg-flash { from { background: #ffcccc; } to { background: #ff3b30; } }
+    .container { max-width: 850px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 14px 18px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+    .badge { padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; background: #d4edda; color: #155724; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; padding: 20px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); display: flex; flex-direction: column; align-items: center; text-align: center; }
+    select { padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid #ccc; margin-bottom: 20px; width: 100%; max-width: 260px; }
+    .sos-btn { width: 165px; height: 165px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #ff5e57, #e74c3c); border: 8px solid #fadbd8; color: #fff; font-size: 28px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 20px rgba(231,76,60,0.4); }
+    .sos-btn:active { transform: scale(0.93); }
+    .monitor { width: 100%; padding: 20px 14px; border-radius: 12px; background: #e8f8f5; border: 2px solid #2ecc71; margin-bottom: 16px; }
+    .monitor.danger { background: #fdedec; border-color: #e74c3c; }
+    .btn-group { display: flex; gap: 10px; width: 100%; }
+    .btn { flex: 1; padding: 14px 10px; font-size: 15px; font-weight: bold; border: none; border-radius: 10px; cursor: pointer; color: #fff; }
+    .btn-blue { background: #3498db; }
+    .btn-blue.ready { background: #27ae60; }
+    .btn-gray { background: #7f8c8d; }
+    .log { width: 100%; margin-top: 14px; text-align: left; background: #2c3e50; color: #ecf0f1; padding: 10px; border-radius: 8px; font-family: monospace; font-size: 12px; height: 120px; overflow-y: auto; }
   </style>
 </head>
 <body>
-
 <div class="container">
   <div class="header">
-    <div>
-      <strong>📡 全平台緊急呼叫系統 (零阻塞穩定版)</strong>
-      <div style="font-size: 12px; color: #7f8c8d;">ntfy 推播頻道: <code>home_sos_alert_9527</code></div>
-    </div>
-    <div id="connStatus" class="status-badge">系統已就緒 (可立即觸發)</div>
+    <div><strong>📡 全平台緊急呼叫系統</strong><div style="font-size:12px;color:#666;">ntfy 頻道: <code>home_sos_alert_9527</code></div></div>
+    <div id="statusBadge" class="badge">系統已就緒</div>
   </div>
-
   <div class="grid">
     <div class="card">
-      <h2>🔴 發送端：緊急呼叫按鈕</h2>
-      <p class="desc">點擊即刻發送手機推播與本機警報</p>
-      
-      <label for="locationSelect" style="font-size: 14px; margin-bottom: 6px; font-weight: bold;">選擇觸發位置：</label>
-      <select id="locationSelect">
+      <h2 style="margin:0 0 8px;">🔴 發送端：緊急呼叫</h2>
+      <select id="locSelect">
         <option value="主臥室床頭">🛏️ 主臥室床頭</option>
         <option value="一樓浴室">🚿 一樓浴室</option>
         <option value="客廳沙發旁">🛋️ 客廳沙發旁</option>
         <option value="廚房流理台">🍳 廚房流理台</option>
       </select>
-
-      <button type="button" class="sos-btn" onclick="handleSOSClick()">SOS<br><span style="font-size: 14px; font-weight: normal;">緊急呼叫</span></button>
-      <p style="font-size: 12px; color: #888; margin-top: 14px;">按下時將同時觸發<strong>本機警報聲</strong>與<strong>手機 App 推播</strong></p>
+      <button type="button" class="sos-btn" onclick="pressSOS()">SOS<br><span style="font-size:14px;font-weight:normal;">緊急呼叫</span></button>
     </div>
-
     <div class="card">
-      <h2>🖥️ 接收端：控制中心看板</h2>
-      <p class="desc">iOS / Android / 電腦開啟此頁皆會同步警報</p>
-
-      <div id="monitorBox" class="monitor-box">
-        <div id="monitorStatus" class="monitor-status" style="color: #27ae60;">✅ 居家狀態正常</div>
-        <div id="monitorDetail" class="monitor-detail">目前無任何緊急呼叫訊號</div>
+      <h2 style="margin:0 0 8px;">🖥️ 接收端：控制看板</h2>
+      <div id="monBox" class="monitor">
+        <div id="monTitle" style="font-size:20px;font-weight:bold;color:#27ae60;">✅ 居家狀態正常</div>
+        <div id="monDesc" style="font-size:14px;color:#444;margin-top:6px;">目前無任何緊急呼叫訊號</div>
       </div>
-
       <div class="btn-group">
-        <button type="button" id="audioBtn" class="action-btn btn-audio" onclick="handleAudioClick()">🔊 點擊啟用警報音效</button>
-        <button type="button" class="action-btn btn-reset" onclick="handleResetClick()">解除警報 (全員同步)</button>
+        <button type="button" id="sndBtn" class="btn btn-blue" onclick="pressAudio()">🔊 點擊啟用警報音效</button>
+        <button type="button" class="btn btn-gray" onclick="pressReset()">解除警報</button>
       </div>
-
-      <div class="device-tip">
-        💡 <strong>雙重保障：</strong>開啟網頁可聽持續警報聲；關閉網頁時，已訂閱 <strong>home_sos_alert_9527</strong> 的 ntfy App 仍會強制跳出通知。
-      </div>
-
-      <div id="logBox" class="log-box"></div>
+      <div id="logBox" class="log"></div>
     </div>
   </div>
 </div>
-
 <script>
-  var sosTopic = 'home/emergency/sos_demo_888';
   var ntfyTopic = 'home_sos_alert_9527';
-  var clientId = 'web_sos_' + Math.random().toString(16).substr(2, 8);
-  var mqttClient = null;
-  var audioCtx = null;
-  var beepTimer = null;
-  var isAudioReady = false;
+  var sosTopic = 'home/emergency/sos_demo_888';
+  var cid = 'sos_' + Math.random().toString(16).substr(2, 6);
+  var actx = null, timer = null, client = null;
 
-  function writeLog(msg) {
-    var box = document.getElementById('logBox');
-    if (!box) return;
+  function log(msg) {
+    var el = document.getElementById('logBox');
+    var t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    el.innerHTML += '[' + t + '] ' + msg + '<br>';
+    el.scrollTop = el.scrollHeight;
+  }
+  log('✅ 程式載入成功！按鈕已啟動');
+
+  function beep(freq, dur) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!actx && AC) actx = new AC();
+    if (!actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.4, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  }
+
+  function pressAudio() {
+    beep(880, 0.25);
+    var b = document.getElementById('sndBtn');
+    b.textContent = '🔊 警報音效已就緒';
+    b.classList.add('ready');
+    log('🔊 音效已開啟並測試成功');
+  }
+
+  function startAlarm(loc, time) {
+    document.body.classList.add('alarm-active');
+    document.getElementById('monBox').classList.add('danger');
+    document.getElementById('monTitle').innerHTML = '🚨 緊急呼叫！請立即查看！';
+    document.getElementById('monTitle').style.color = '#c0392b';
+    document.getElementById('monDesc').innerHTML = '觸發位置：<b>' + loc + '</b> (' + time + ')';
+    if (!timer) {
+      var h = true;
+      timer = setInterval(function() { beep(h ? 960 : 720, 0.35); h = !h; }, 400);
+    }
+  }
+
+  function stopAlarm(time) {
+    document.body.classList.remove('alarm-active');
+    document.getElementById('monBox').classList.remove('danger');
+    document.getElementById('monTitle').innerHTML = '✅ 居家狀態正常';
+    document.getElementById('monTitle').style.color = '#27ae60';
+    document.getElementById('monDesc').innerHTML = '警報已於 ' + time + ' 解除';
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  function pressSOS() {
+    var loc = document.getElementById('locSelect').value;
     var now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-    box.innerHTML += '[' + now + '] ' + msg + '<br>';
-    box.scrollTop = box.scrollHeight;
-  }
+    startAlarm(loc, now);
+    log('🚨 觸發 SOS：' + loc);
 
-  writeLog('✅ 核心系統啟動完成，按鈕與推播通道已就緒');
-
-  function startSiren() {
-    try {
-      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!audioCtx && AudioContextClass) {
-        audioCtx = new AudioContextClass();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      isAudioReady = true;
-      var btn = document.getElementById('audioBtn');
-      if (btn) {
-        btn.textContent = '🔊 警報音效已常駐就緒';
-        btn.classList.add('ready');
-      }
-
-      if (beepTimer) return;
-      var high = true;
-      beepTimer = setInterval(function() {
-        if (!audioCtx) return;
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(high ? 960 : 720, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.35);
-        high = !high;
-      }, 400);
-    } catch (e) {
-      writeLog('音效提示: ' + e.message);
-    }
-  }
-
-  function stopSiren() {
-    if (beepTimer) {
-      clearInterval(beepTimer);
-      beepTimer = null;
-    }
-  }
-
-  function handleAudioClick() {
-    try {
-      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!audioCtx && AudioContextClass) {
-        audioCtx = new AudioContextClass();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      if (audioCtx) {
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.2);
-      }
-      isAudioReady = true;
-      var btn = document.getElementById('audioBtn');
-      btn.textContent = '🔊 警報音效已常駐就緒';
-      btn.classList.add('ready');
-      writeLog('🔊 警報音效測試成功，已常駐就緒');
-    } catch (e) {
-      writeLog('音效啟動異常: ' + e.message);
-    }
-  }
-
-  function handleSOSClick() {
-    var locSelect = document.getElementById('locationSelect');
-    var location = locSelect ? locSelect.value : '主臥室床頭';
-    var now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-
-    showAlarmUI(location, now);
-    writeLog('🚨 已觸發 SOS！位置：' + location);
-
-    if (mqttClient && mqttClient.connected) {
-      var payload = JSON.stringify({ status: 'SOS', location: location, time: now, sender: clientId });
-      mqttClient.publish(sosTopic, payload, { qos: 2, retain: true });
+    if (client && client.connected) {
+      client.publish(sosTopic, JSON.stringify({ status: 'SOS', location: loc, time: now }), { qos: 2, retain: true });
     }
 
-    writeLog('📡 正在發送手機推播至 [' + ntfyTopic + ']...');
     fetch('https://ntfy.sh/' + ntfyTopic, {
       method: 'POST',
-      body: '🚨 緊急呼叫！觸發位置：' + location + '（時間：' + now + '）',
-      headers: {
-        'Title': 'SOS Emergency Alert',
-        'Priority': 'urgent',
-        'Tags': 'rotating_light'
-      }
-    }).then(function(res) {
-      writeLog('📲 成功！手機推播已送出（狀態：' + res.status + '）');
-    }).catch(function(err) {
-      fetch('https://ntfy.sh/' + ntfyTopic, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: '🚨
+      body: '🚨 緊急呼叫！位置：' + loc + '（' + now + '）',
+      headers: { 'Title': 'SOS Emergency Alert', 'Priority': 'urgent', 'Tags': 'rotating_light' }
+    }).then(function() {
+      log('📲 手機推播發送成功！');
+    }).catch(function() {
+      fetch('https://ntfy.sh/' + ntfyTopic, { method: 'POST', mode: 'no-cors', body: '🚨 緊急呼叫！位置：' + loc });
+      log('📲 手機推播已送出（相容通道）');
+    });
+  }
+
+  function pressReset() {
+    var now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    stopAlarm(now);
+    log('✅ 已解除警報');
+    if (client && client.connected) {
+      client.publish(sosTopic, JSON.stringify({ status: 'NORMAL', time: now }), { qos: 2, retain: true });
+    }
+  }
+
+  var s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js';
+  s.onload = function() {
+    if
