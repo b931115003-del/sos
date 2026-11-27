@@ -150,4 +150,22 @@
   var s = document.createElement('script');
   s.src = 'https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js';
   s.onload = function() {
-    if
+    if (typeof mqtt === 'undefined') return;
+    client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', { clientId: cid, protocolVersion: 4, clean: true });
+    client.on('connect', function() {
+      document.getElementById('statusBadge').textContent = '全平台已連線';
+      client.subscribe(sosTopic, { qos: 2 });
+      log('🌐 跨裝置同步已連線');
+    });
+    client.on('message', function(t, m) {
+      if (t === sosTopic) {
+        var d = JSON.parse(m.toString());
+        if (d.status === 'SOS') startAlarm(d.location, d.time);
+        if (d.status === 'NORMAL') stopAlarm(d.time);
+      }
+    });
+  };
+  document.head.appendChild(s);
+</script>
+</body>
+</html>
