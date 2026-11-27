@@ -2,9 +2,9 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MQTT 智慧居家 - 一鍵緊急呼叫 (SOS) 測試</title>
-  <!-- 引入 MQTT.js 函式庫 -->
+  <!-- 針對所有手機螢幕最佳化，防止輸入或連點時畫面意外縮放 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>全機種通用 - MQTT 智慧居家緊急呼叫 (SOS)</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
@@ -12,27 +12,33 @@
       --card-bg: #ffffff;
       --text-main: #2c3e50;
       --danger: #e74c3c;
-      --danger-dark: #c0392b;
       --safe: #2ecc71;
     }
 
+    * {
+      box-sizing: border-box;
+      /* 消除所有手機點擊延遲與雙擊放大 */
+      touch-action: manipulation; 
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
       background-color: var(--bg-color);
       color: var(--text-main);
       margin: 0;
-      padding: 20px;
+      /* 避開 iPhone 瀏海/底部橫條 與 Android 系統導航列 */
+      padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)) 16px;
+      min-height: 100dvh;
       transition: background-color 0.3s;
     }
 
-    /* 警報觸發時的背景閃爍動畫 */
     body.alarm-active {
-      animation: bg-flash 0.8s infinite alternate;
+      animation: bg-flash 0.7s infinite alternate;
     }
 
     @keyframes bg-flash {
       from { background-color: #ffcccc; }
-      to { background-color: #ff4d4d; }
+      to { background-color: #ff3b30; }
     }
 
     .container {
@@ -45,18 +51,18 @@
       justify-content: space-between;
       align-items: center;
       background: var(--card-bg);
-      padding: 15px 25px;
+      padding: 14px 20px;
       border-radius: 12px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-      margin-bottom: 20px;
+      margin-bottom: 16px;
       flex-wrap: wrap;
       gap: 10px;
     }
 
     .status-badge {
-      padding: 6px 14px;
+      padding: 6px 12px;
       border-radius: 20px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: bold;
       background: #eee;
     }
@@ -66,16 +72,17 @@
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 20px;
+      gap: 16px;
     }
 
+    /* 手機直立螢幕自動轉為上下單欄排列 */
     @media (max-width: 768px) {
       .grid { grid-template-columns: 1fr; }
     }
 
     .card {
       background: var(--card-bg);
-      padding: 25px;
+      padding: 22px 18px;
       border-radius: 16px;
       box-shadow: 0 6px 18px rgba(0,0,0,0.06);
       display: flex;
@@ -84,23 +91,24 @@
       text-align: center;
     }
 
-    h2 { margin-top: 0; font-size: 1.3rem; }
-    p.desc { color: #666; font-size: 0.9rem; margin-bottom: 20px; }
+    h2 { margin: 0 0 8px 0; font-size: 1.25rem; }
+    p.desc { color: #666; font-size: 0.88rem; margin: 0 0 18px 0; }
 
-    /* 位置選擇器 */
     select {
-      padding: 10px 15px;
-      font-size: 16px;
-      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 16px; /* 16px 可防止 iOS Safari 點擊下拉選單時自動放大畫面 */
+      border-radius: 10px;
       border: 1px solid #ccc;
-      margin-bottom: 25px;
-      width: 80%;
+      background-color: #fff;
+      margin-bottom: 22px;
+      width: 100%;
+      max-width: 280px;
     }
 
     /* 大紅色 SOS 按鈕 */
     .sos-btn {
-      width: 180px;
-      height: 180px;
+      width: 170px;
+      height: 170px;
       border-radius: 50%;
       background: radial-gradient(circle at 30% 30%, #ff5e57, var(--danger));
       border: 8px solid #fadbd8;
@@ -109,31 +117,31 @@
       font-weight: 900;
       letter-spacing: 2px;
       cursor: pointer;
-      box-shadow: 0 10px 25px rgba(231, 76, 60, 0.5);
-      transition: transform 0.1s, box-shadow 0.1s;
+      box-shadow: 0 10px 25px rgba(231, 76, 60, 0.45);
+      transition: transform 0.1s;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .sos-btn:active {
-      transform: scale(0.94);
-      box-shadow: 0 4px 10px rgba(231, 76, 60, 0.5);
+      transform: scale(0.93);
     }
 
     /* 控制中心顯示區 */
     .monitor-box {
       width: 100%;
-      padding: 25px 15px;
+      padding: 22px 14px;
       border-radius: 12px;
       background: #e8f8f5;
       border: 2px solid var(--safe);
-      margin-bottom: 20px;
-      box-sizing: border-box;
+      margin-bottom: 18px;
     }
 
     .monitor-box.danger {
       background: #fdedec;
       border-color: var(--danger);
-      animation: pulse 1s infinite;
+      animation: pulse 0.9s infinite;
     }
 
     @keyframes pulse {
@@ -143,41 +151,54 @@
     }
 
     .monitor-status {
-      font-size: 24px;
+      font-size: 22px;
       font-weight: bold;
       margin-bottom: 8px;
     }
 
     .monitor-detail {
       font-size: 15px;
-      color: #555;
+      color: #444;
+      line-height: 1.5;
     }
 
     .btn-group {
       display: flex;
       gap: 10px;
       width: 100%;
-      justify-content: center;
+      flex-wrap: wrap;
     }
 
     button.action-btn {
-      padding: 10px 18px;
+      flex: 1;
+      min-width: 140px;
+      padding: 14px 12px;
       font-size: 15px;
       font-weight: bold;
       border: none;
-      border-radius: 8px;
+      border-radius: 10px;
       cursor: pointer;
-      transition: 0.2s;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .btn-audio { background: #3498db; color: white; }
     .btn-audio.ready { background: #27ae60; }
     .btn-reset { background: #7f8c8d; color: white; }
-    .btn-reset:hover { background: #34495e; }
+    .btn-reset:active { background: #34495e; }
+
+    .device-tip {
+      font-size: 12px;
+      color: #7f8c8d;
+      margin-top: 12px;
+      background: #f8f9fa;
+      padding: 8px 12px;
+      border-radius: 8px;
+      width: 100%;
+    }
 
     .log-box {
       width: 100%;
-      margin-top: 20px;
+      margin-top: 16px;
       text-align: left;
       background: #2c3e50;
       color: #ecf0f1;
@@ -185,9 +206,8 @@
       border-radius: 8px;
       font-family: monospace;
       font-size: 12px;
-      height: 110px;
+      height: 105px;
       overflow-y: auto;
-      box-sizing: border-box;
     }
   </style>
 </head>
@@ -197,17 +217,17 @@
   <!-- 頂部狀態列 -->
   <div class="header">
     <div>
-      <strong>📡 智慧居家緊急呼叫系統 (QoS 2)</strong>
+      <strong>📡 全平台緊急呼叫系統 (QoS 2)</strong>
       <div style="font-size: 12px; color: #7f8c8d;">Topic: <code>home/emergency/sos_demo_888</code></div>
     </div>
     <div id="connStatus" class="status-badge disconnected">連線中...</div>
   </div>
 
   <div class="grid">
-    <!-- 左側：模擬實體 SOS 按鈕發送端 -->
+    <!-- 發送端 -->
     <div class="card">
       <h2>🔴 發送端：緊急呼叫按鈕</h2>
-      <p class="desc">模擬安裝在床頭或浴室的實體無線 SOS 按鈕</p>
+      <p class="desc">適用所有手機、平板與電腦瀏覽器</p>
       
       <label for="locationSelect" style="font-size: 14px; margin-bottom: 6px; font-weight: bold;">選擇觸發位置：</label>
       <select id="locationSelect">
@@ -218,22 +238,26 @@
       </select>
 
       <button class="sos-btn" onclick="triggerSOS()">SOS<br><span style="font-size: 14px; font-weight: normal;">緊急呼叫</span></button>
-      <p style="font-size: 12px; color: #888; margin-top: 15px;">點擊將以 <strong>QoS 2 + Retain</strong> 發送最高級別警報</p>
+      <p style="font-size: 12px; color: #888; margin-top: 14px;">採 <strong>QoS 2 + Retain</strong> 最高可靠度傳送</p>
     </div>
 
-    <!-- 右側：家庭控制中心接收端 -->
+    <!-- 接收端 -->
     <div class="card">
       <h2>🖥️ 接收端：控制中心看板</h2>
-      <p class="desc">所有開啟此網頁的家人手機/平板皆會同步警報</p>
+      <p class="desc">iOS / Android / 電腦開啟此頁皆會同步警報</p>
 
       <div id="monitorBox" class="monitor-box">
         <div id="monitorStatus" class="monitor-status" style="color: #27ae60;">✅ 居家狀態正常</div>
-        <div id="monitorDetail" class="monitorDetail">目前無任何緊急呼叫訊號</div>
+        <div id="monitorDetail" class="monitor-detail">目前無任何緊急呼叫訊號</div>
       </div>
 
       <div class="btn-group">
         <button id="audioBtn" class="action-btn btn-audio" onclick="enableAudio()">🔊 點擊啟用警報音效</button>
         <button class="action-btn btn-reset" onclick="resetSOS()">解除警報 (全員同步)</button>
+      </div>
+
+      <div class="device-tip">
+        💡 <strong>手機提醒：</strong>請確認側邊未切至靜音模式，並將<strong>媒體音量</strong>調高；點擊上方藍色按鈕聽到「嗶」一聲即代表設定完成。
       </div>
 
       <div id="logBox" class="log-box">系統初始化中...<br></div>
@@ -242,59 +266,99 @@
 </div>
 
 <script>
-  // 1. MQTT 連線設定 (使用加密 WSS 協定，支援 HTTPS 與本地檔案)
+  // 1. MQTT 連線設定
   const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
-  // 建議改成你專屬的 Topic 名稱，避免與其他測試者衝突
-  const sosTopic = 'home/emergency/sos_demo_888'; 
+  const sosTopic = 'home/emergency/sos_demo_888'; // 可改為你們家專屬的名稱
   const clientId = 'web_sos_' + Math.random().toString(16).substr(2, 8);
 
   const client = mqtt.connect(brokerUrl, {
     clientId: clientId,
     clean: true,
-    connectTimeout: 4000
+    connectTimeout: 4000,
+    reconnectPeriod: 2000 // 手機網路短暫切換時自動重連
   });
 
-  // Web Audio API 音效產生器 (不需外部 mp3 檔案即可發出高音警報)
+  // 2. 全機種通用音訊與防休眠引擎
   let audioCtx = null;
   let alarmInterval = null;
   let isAudioEnabled = false;
+  let wakeLock = null;
+
+  async function requestWakeLock() {
+    // 嘗試讓手機螢幕保持常亮（支援 Android Chrome 與新版 iOS Safari）
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        addLog('已啟用螢幕常亮保護，防止手機休眠斷線');
+      }
+    } catch (err) {
+      // 部分舊型手機不支援則自動略過，不影響主功能
+    }
+  }
 
   function enableAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx = new AudioContextClass();
     }
+    
     if (audioCtx.state === 'suspended') {
       audioCtx.resume();
     }
+
+    // 播放無聲緩衝區以打通 iOS Safari 與部分 Android 瀏覽器的硬體音軌限制
+    const buffer = audioCtx.createBuffer(1, 1, 22050);
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioCtx.destination);
+    source.start(0);
+
     isAudioEnabled = true;
     const btn = document.getElementById('audioBtn');
     btn.textContent = '🔊 警報音效已就緒';
     btn.classList.add('ready');
-    addLog('系統提示：瀏覽器警報音效已解鎖啟用');
-    // 播放一聲極短的確認音
-    playBeep(880, 0.1);
+    
+    addLog('音訊通道已解鎖，請確認有聽到測試音');
+    playBeep(880, 0.15); // 發出測試確認音
+    requestWakeLock();
   }
 
   function playBeep(freq, duration) {
     if (!isAudioEnabled || !audioCtx) return;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sawtooth'; // 刺耳且具穿透力的警報音色
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + duration);
+
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      
+      gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+      
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (e) {
+      // 忽略個別瀏覽器偶發的音訊中斷
+    }
   }
 
   function startAlarmSound() {
     if (alarmInterval) return;
-    // 雙音調警報聲 (類似救護車/防空警報)
     let high = true;
     alarmInterval = setInterval(() => {
       playBeep(high ? 960 : 720, 0.35);
+      // 支援震動的機種（如 Google Pixel、LG、Samsung 等 Android 手機）同步震動
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(250);
+        } catch (e) {}
+      }
       high = !high;
     }, 400);
   }
@@ -304,21 +368,41 @@
       clearInterval(alarmInterval);
       alarmInterval = null;
     }
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(0);
+      } catch (e) {}
+    }
   }
 
-  // 2. MQTT 事件監聽
+  // 當手機從背景切回網頁時，自動重新喚醒音訊與螢幕鎖定
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (isAudioEnabled) {
+        requestWakeLock();
+      }
+    }
+  });
+
+  // 3. MQTT 事件監聽
   client.on('connect', () => {
     const statusEl = document.getElementById('connStatus');
     statusEl.textContent = `已連線 (${clientId})`;
     statusEl.className = 'status-badge connected';
-    addLog('成功連線至 MQTT Broker (WSS 加密連線)');
+    addLog('成功連線至 MQTT Broker');
 
-    // 以 QoS 2 訂閱緊急呼叫主題
     client.subscribe(sosTopic, { qos: 2 }, (err) => {
       if (!err) {
         addLog(`已訂閱主題 [${sosTopic}] (QoS 2)`);
       }
     });
+  });
+
+  client.on('reconnect', () => {
+    addLog('網路波動，正在重新連線...');
   });
 
   client.on('message', (topic, message) => {
@@ -331,16 +415,12 @@
           deactivateAlarmUI(data);
         }
       } catch (e) {
-        addLog('收到非 JSON 格式訊息: ' + message.toString());
+        addLog('收到訊息: ' + message.toString());
       }
     }
   });
 
-  client.on('error', (err) => {
-    addLog('連線錯誤: ' + err.message);
-  });
-
-  // 3. 發布 SOS 緊急呼叫 (QoS 2 + Retain)
+  // 4. 發送與解除指令
   function triggerSOS() {
     const location = document.getElementById('locationSelect').value;
     const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
@@ -352,15 +432,13 @@
       sender: clientId
     });
 
-    // 設定 qos: 2 確保訊息不遺漏，retain: true 讓晚開網頁的家人也能立刻看到警報
     client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
       if (!err) {
-        addLog(`🚨 已發送 SOS 警報！位置：${location} (QoS 2)`);
+        addLog(`🚨 已發送 SOS！位置：${location}`);
       }
     });
   }
 
-  // 4. 解除警報 (同步更新所有人的畫面並覆蓋 Retain 狀態)
   function resetSOS() {
     const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
     const payload = JSON.stringify({
@@ -371,12 +449,12 @@
 
     client.publish(sosTopic, payload, { qos: 2, retain: true }, (err) => {
       if (!err) {
-        addLog(`✅ 已發送解除警報指令 (QoS 2)`);
+        addLog(`✅ 已解除警報`);
       }
     });
   }
 
-  // 5. 更新畫面與音效狀態
+  // 5. 更新畫面狀態
   function activateAlarmUI(data) {
     document.body.classList.add('alarm-active');
     const box = document.getElementById('monitorBox');
@@ -386,7 +464,7 @@
     document.getElementById('monitorStatus').style.color = '#c0392b';
     document.getElementById('monitorDetail').innerHTML = `<strong>觸發位置：${data.location}</strong><br>觸發時間：${data.time}`;
     
-    addLog(`⚠️ 接收到緊急警報！來自 [${data.location}]`);
+    addLog(`⚠️ 收到警報！來自 [${data.location}]`);
     startAlarmSound();
   }
 
